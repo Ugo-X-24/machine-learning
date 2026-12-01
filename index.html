@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shop Customer Grouping</title>
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--text:#1f2328;--muted:#656d76;--border:#d8dce0;--accent:#2f6fed;--accent-text:#fff;--hover:#eef1f5;--ok:#1a7f37;--err:#cf222e}
+@media (prefers-color-scheme:dark){:root{--bg:#14161a;--panel:#1c1f24;--text:#e6e8eb;--muted:#9aa3ad;--border:#2e343b;--accent:#5b8cff;--accent-text:#0b0d10;--hover:#252a31;--ok:#3fb950;--err:#ff7b72}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.45}
+header{padding:20px 24px 4px}
+h1{margin:0;font-size:1.5rem}
+header p{margin:4px 0 0;color:var(--muted);font-size:.92rem}
+.layout{display:grid;grid-template-columns:280px 1fr;gap:16px;padding:16px 24px 32px;align-items:start}
+@media(max-width:860px){.layout{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:16px}
+.panel h2{font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 10px}
+.panel h2:not(:first-child){margin-top:18px}
+label{display:block;font-size:.88rem;margin:6px 0 3px}
+.check{display:flex;gap:8px;align-items:center;margin:4px 0}
+.check input{margin:0}
+input[type=text],input[type=number],select{width:100%;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font:inherit}
+input[type=range]{width:100%}
+button{font:inherit;cursor:pointer;border:1px solid var(--border);background:var(--panel);color:var(--text);padding:7px 12px;border-radius:6px}
+button:hover{background:var(--hover)}
+button.primary{background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
+button.primary:hover{filter:brightness(1.08)}
+button.sm{padding:3px 8px;font-size:.8rem}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:12px}
+.tabs button{border-radius:999px}
+.tabs button.active{background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
+.hidden{display:none}
+.canvas-wrap{position:relative}
+canvas{width:100%;height:440px;display:block}
+canvas.small{height:300px}
+.tip{position:absolute;pointer-events:none;background:var(--text);color:var(--bg);padding:4px 8px;border-radius:6px;font-size:.78rem;white-space:nowrap;transform:translate(10px,-110%)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 0 8px;font-size:.85rem}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.dot{width:11px;height:11px;border-radius:50%;display:inline-block}
+.tablewrap{overflow:auto;max-height:520px;border:1px solid var(--border);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:.84rem}
+th,td{padding:5px 8px;border-bottom:1px solid var(--border);text-align:left;white-space:nowrap}
+th{position:sticky;top:0;background:var(--panel);z-index:1}
+td input{border:1px solid transparent;background:transparent;padding:3px 4px;min-width:70px;width:100%}
+td input:focus{border-color:var(--accent);background:var(--bg);outline:none}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:4px 12px}
+.msg{margin:0 0 12px;padding:8px 12px;border-radius:8px;font-size:.88rem;display:none}
+.msg.err{display:block;color:var(--err);border:1px solid var(--err)}
+.note{color:var(--muted);font-size:.85rem;margin:6px 0 10px}
+.result{margin-top:12px;padding:10px 12px;border:1px solid var(--accent);border-radius:8px;font-size:.92rem}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:700px){.two{grid-template-columns:1fr}}
+footer{padding:0 24px 24px;color:var(--muted);font-size:.8rem}
+</style>
+</head>
+<body>
+<header>
+  <h1>🛍️ Shop Customer Grouping</h1>
+  <p>Add, edit or delete customers, tune the settings, and watch the groups update. Runs fully in your browser.</p>
+</header>
+
+<div class="layout">
+  <aside class="panel">
+    <h2>1 · Data</h2>
+    <label for="file">Upload your own CSV</label>
+    <input type="file" id="file" accept=".csv,text/csv">
+    <div class="row"><button id="reset">Reset to sample dataset</button></div>
+    <h2>2 · Grouping settings</h2>
+    <div id="features"></div>
+    <div class="check"><input type="checkbox" id="scale" checked><label for="scale" style="margin:0">Standardise features (recommended)</label></div>
+    <label for="k">Number of groups (k): <b id="kval">5</b></label>
+    <input type="range" id="k" min="2" max="10" value="5">
+  </aside>
+
+  <main class="panel">
+    <div id="msg" class="msg"></div>
+    <div class="tabs" id="tabs">
+      <button data-tab="groups" class="active">📊 Groups</button>
+      <button data-tab="edit">✏️ Edit data</button>
+      <button data-tab="add">➕ Add customer</button>
+      <button data-tab="choosek">🎯 Choose k</button>
+    </div>
+
+    <section id="tab-groups">
+      <div class="legend" id="legend"></div>
+      <div class="canvas-wrap"><canvas id="scatter"></canvas><div class="tip hidden" id="tip"></div></div>
+      <h2 style="margin-top:18px;font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)">Group profiles</h2>
+      <div class="tablewrap" style="max-height:none"><table id="profile"></table></div>
+      <div class="row"><button id="dl-grouped">⬇️ Download customers with groups (CSV)</button></div>
+    </section>
+
+    <section id="tab-edit" class="hidden">
+      <p class="note">Edit any cell and the groups update automatically. Rows with blank or non-numeric values in the chosen features are skipped.</p>
+      <div class="row"><button id="add-row">➕ Add empty row</button><button id="dl-data">⬇️ Download current data (CSV)</button><span class="note" id="rowcount"></span></div>
+      <div class="tablewrap"><table id="editor"></table></div>
+    </section>
+
+    <section id="tab-add" class="hidden">
+      <p class="note">Enter one customer, preview which group they fall into, then save.</p>
+      <div class="grid" id="addform"></div>
+      <div class="row"><button id="preview">Preview group</button><button id="save" class="primary">Save customer</button></div>
+      <div id="addresult"></div>
+    </section>
+
+    <section id="tab-choosek" class="hidden">
+      <p class="note">Higher <b>silhouette</b> means better-separated groups. Look for the "elbow" in inertia.</p>
+      <div id="bestk" class="result"></div>
+      <div class="two" style="margin-top:12px">
+        <div><b style="font-size:.85rem">Elbow (inertia)</b><canvas id="elbow" class="small"></canvas></div>
+        <div><b style="font-size:.85rem">Silhouette</b><canvas id="sil" class="small"></canvas></div>
+      </div>
+    </section>
+  </main>
+</div>
+<footer>K-Means clustering implemented in plain JavaScript. No data leaves your computer.</footer>
+
+<script>
+const DEFAULT_CSV = `customer_id,age,gender,annual_income_k,spending_score,visits_per_month,avg_basket_value,loyalty_years
+C0001,28.0,Female,34.2,27.0,1.6,26.45,0.3
+C0002,38.0,Male,93.9,21.0,2.8,53.35,5.2
+C0003,28.0,Female,32.1,20.0,1.1,27.8,1.1
+C0004,29.0,Female,22.0,26.0,0.0,24.12,2.0
+C0005,44.0,Female,85.1,92.0,2.6,155.38,4.2
+C0006,56.0,Male,83.0,29.0,0.5,43.87,4.1
+C0007,41.0,Female,81.7,17.0,1.1,55.78,6.6
+C0008,50.0,Female,69.7,84.0,6.4,151.16,3.4
+C0009,39.0,Female,47.3,54.0,1.4,76.9,5.7
+C0010,29.0,Male,65.6,43.0,3.8,66.93,6.3
+C0011,30.0,Female,64.6,31.0,2.9,68.2,2.0
+C0012,54.0,Female,72.6,19.0,1.8,59.97,5.1
+C0013,31.0,Female,53.8,44.0,2.7,76.67,3.9
+C0014,21.0,Male,39.6,77.0,4.4,23.95,0.6
+C0015,32.0,Male,103.0,36.0,1.4,39.96,4.8
+C0016,55.0,Male,81.5,64.0,2.5,124.65,6.8
+C0017,27.0,Female,23.2,67.0,5.7,40.73,1.9
+C0018,46.0,Male,83.8,19.0,0.0,49.38,4.9
+C0019,33.0,Female,20.1,35.0,1.2,19.73,0.8
+C0020,26.0,Male,32.7,79.0,5.5,38.0,1.0
+C0021,25.0,Female,30.1,77.0,4.2,40.81,1.4
+C0022,36.0,Male,91.5,77.0,2.5,186.2,6.0
+C0023,44.0,Male,59.4,48.0,2.2,51.41,3.5
+C0024,24.0,Female,24.5,83.0,5.4,51.83,3.2
+C0025,43.0,Male,83.4,76.0,6.4,136.45,4.0
+C0026,28.0,Female,33.8,94.0,6.0,36.93,2.5
+C0027,31.0,Female,61.2,36.0,3.4,72.16,4.6
+C0028,31.0,Female,86.7,68.0,2.3,180.27,6.6
+C0029,31.0,Male,52.1,51.0,3.5,53.37,4.2
+C0030,31.0,Female,28.1,20.0,1.2,23.37,0.0
+C0031,32.0,Male,85.4,27.0,0.0,61.66,5.4
+C0032,38.0,Male,71.0,56.0,3.4,72.88,3.8
+C0033,18.0,Male,27.2,13.0,1.0,27.76,1.6
+C0034,28.0,Male,28.6,80.0,5.2,40.62,1.4
+C0035,27.0,Female,31.4,82.0,5.1,39.22,2.3
+C0036,47.0,Male,99.1,76.0,4.7,113.99,5.1
+C0037,46.0,Female,89.6,83.0,2.3,132.84,4.4
+C0038,53.0,Male,66.4,13.0,1.7,55.04,2.7
+C0039,46.0,Female,86.1,91.0,3.9,128.98,7.6
+C0040,28.0,Male,28.9,30.0,0.7,18.96,1.8
+C0041,30.0,Male,33.1,17.0,0.0,27.5,0.8
+C0042,29.0,Male,31.7,24.0,0.0,29.47,1.5
+C0043,30.0,Female,33.8,21.0,2.2,15.55,2.2
+C0044,18.0,Male,34.3,85.0,6.6,55.03,1.4
+C0045,45.0,Female,77.6,89.0,4.5,114.14,7.6
+C0046,26.0,Female,23.2,38.0,1.6,11.6,1.3
+C0047,35.0,Female,56.1,37.0,4.1,88.1,7.2
+C0048,55.0,Male,99.4,30.0,2.2,44.06,6.9
+C0049,25.0,Male,27.4,81.0,7.0,41.48,1.6
+C0050,38.0,Male,25.5,29.0,2.6,27.5,1.0
+C0051,25.0,Female,19.9,70.0,8.0,30.99,3.2
+C0052,46.0,Female,65.9,48.0,4.2,91.91,6.7
+C0053,34.0,Male,53.1,61.0,2.3,76.46,8.0
+C0054,52.0,Female,76.1,30.0,2.6,39.68,4.5
+C0055,43.0,Female,59.4,48.0,3.3,76.1,5.8
+C0056,53.0,Male,114.0,74.0,1.9,131.91,4.0
+C0057,51.0,Female,82.1,81.0,4.3,171.86,4.2
+C0058,31.0,Male,38.3,14.0,1.9,17.44,2.0
+C0059,31.0,Male,27.5,28.0,1.4,33.48,2.1
+C0060,31.0,Male,24.6,19.0,1.5,23.62,1.4
+C0061,55.0,Male,87.7,21.0,2.3,56.96,4.2
+C0062,50.0,Male,83.0,24.0,1.5,68.06,1.5
+C0063,50.0,Male,72.1,91.0,3.6,191.32,3.9
+C0064,55.0,Female,63.8,13.0,2.5,64.51,6.3
+C0065,41.0,Female,85.2,76.0,6.2,181.7,3.9
+C0066,59.0,Female,38.1,41.0,0.7,66.93,3.6
+C0067,27.0,Male,24.6,69.0,5.0,40.1,2.1
+C0068,64.0,Male,89.0,15.0,0.1,36.48,3.6
+C0069,40.0,Female,73.2,76.0,4.9,126.66,5.0
+C0070,52.0,Male,57.6,41.0,4.2,93.43,1.7
+C0071,41.0,Female,56.9,60.0,2.9,65.06,0.0
+C0072,20.0,Male,31.0,85.0,5.4,34.99,0.8
+C0073,31.0,Male,83.9,72.0,4.3,135.65,7.4
+C0074,50.0,Male,72.5,18.0,1.8,53.41,4.4
+C0075,21.0,Female,27.9,95.0,6.3,45.42,1.6
+C0076,33.0,Female,99.1,82.0,4.3,144.11,5.6
+C0077,35.0,Male,50.3,50.0,3.1,71.78,5.7
+C0078,19.0,Male,34.8,81.0,8.3,27.7,0.4
+C0079,37.0,Male,91.8,84.0,4.2,79.68,5.2
+C0080,21.0,Female,32.4,74.0,5.8,47.53,2.7
+C0081,50.0,Female,77.5,20.0,0.9,39.32,2.2
+C0082,40.0,Female,105.2,83.0,2.8,151.2,7.0
+C0083,58.0,Male,49.3,50.0,1.2,68.01,9.3
+C0084,50.0,Female,107.4,81.0,3.0,96.73,7.1
+C0085,26.0,Female,19.9,78.0,5.5,50.59,1.5
+C0086,29.0,Female,14.1,21.0,1.3,18.64,0.0
+C0087,35.0,Male,42.5,52.0,2.9,73.64,0.9
+C0088,39.0,Male,53.3,42.0,3.2,65.41,6.7
+C0089,33.0,Male,36.8,7.0,2.3,25.95,0.9
+C0090,54.0,Female,67.1,41.0,3.1,54.92,8.7
+C0091,37.0,Female,39.0,50.0,3.0,67.02,3.6
+C0092,24.0,Female,28.1,100.0,5.8,27.0,0.3
+C0093,26.0,Female,30.9,66.0,4.3,36.04,2.3
+C0094,45.0,Male,91.5,78.0,3.9,203.73,5.5
+C0095,43.0,Male,49.2,73.0,4.0,54.47,4.2
+C0096,40.0,Male,97.1,2.0,1.8,66.34,6.9
+C0097,24.0,Female,24.4,85.0,6.1,29.12,3.1
+C0098,44.0,Female,52.9,50.0,5.4,90.71,7.0
+C0099,29.0,Male,36.9,39.0,0.2,23.75,0.0
+C0100,49.0,Female,84.5,37.0,1.8,79.25,4.7
+C0101,43.0,Female,39.5,53.0,2.8,78.05,5.2
+C0102,26.0,Female,37.8,72.0,6.4,24.04,1.8
+C0103,42.0,Female,92.3,68.0,2.9,176.28,5.7
+C0104,43.0,Male,54.2,39.0,4.8,103.84,2.5
+C0105,37.0,Male,95.3,7.0,2.6,33.75,5.6
+C0106,21.0,Female,25.7,18.0,1.7,12.47,0.1
+C0107,34.0,Male,33.0,49.0,3.5,67.6,3.1
+C0108,53.0,Female,76.6,89.0,5.0,144.43,7.4
+C0109,41.0,Female,87.7,93.0,4.4,153.11,5.6
+C0110,24.0,Female,35.1,73.0,3.9,61.24,2.1
+C0111,29.0,Male,30.2,11.0,2.1,29.97,1.7
+C0112,33.0,Male,16.0,28.0,1.8,21.87,0.7
+C0113,54.0,Male,90.1,29.0,1.9,58.35,3.0
+C0114,22.0,Female,29.4,70.0,4.0,40.53,2.1
+C0115,61.0,Female,100.6,18.0,1.9,76.63,1.8
+C0116,21.0,Male,26.8,79.0,5.0,39.41,1.7
+C0117,26.0,Female,32.9,87.0,4.7,38.43,0.3
+C0118,30.0,Female,20.6,31.0,1.1,25.34,0.6
+C0119,63.0,Male,58.3,8.0,0.0,60.68,3.8
+C0120,27.0,Male,35.0,77.0,4.7,35.66,0.0
+C0121,30.0,Female,21.7,21.0,2.0,30.84,1.9
+C0122,54.0,Female,73.6,22.0,2.2,67.36,4.9
+C0123,28.0,Male,16.6,16.0,0.9,25.37,2.8
+C0124,21.0,Female,29.5,74.0,5.3,54.75,0.5
+C0125,48.0,Female,108.8,79.0,2.9,91.58,1.5
+C0126,64.0,Female,83.7,11.0,1.4,33.94,2.9
+C0127,29.0,Female,21.3,92.0,7.5,41.09,0.3
+C0128,23.0,Male,22.1,18.0,1.2,15.81,0.5
+C0129,39.0,Male,73.2,85.0,3.8,124.31,5.3
+C0130,29.0,Male,31.8,21.0,1.7,27.17,2.1
+C0131,28.0,Female,19.7,26.0,0.0,24.26,0.3
+C0132,41.0,Female,96.0,74.0,4.2,159.07,2.8
+C0133,64.0,Male,78.7,7.0,1.7,53.35,1.2
+C0134,34.0,Female,34.1,43.0,1.7,21.26,1.3
+C0135,52.0,Male,54.7,51.0,4.6,78.72,5.8
+C0136,54.0,Male,52.5,32.0,3.0,48.93,2.4
+C0137,25.0,Female,28.0,81.0,8.8,38.42,2.1
+C0138,24.0,Male,30.5,37.0,0.5,20.48,1.0
+C0139,22.0,Male,42.7,31.0,0.3,23.96,1.2
+C0140,27.0,Female,27.7,70.0,5.7,41.84,0.0
+C0141,21.0,Male,26.0,70.0,8.1,35.87,1.3
+C0142,46.0,Female,79.7,73.0,2.6,157.48,5.5
+C0143,50.0,Male,91.9,85.0,4.8,153.45,0.9
+C0144,23.0,Male,21.3,68.0,7.8,17.47,2.3
+C0145,56.0,Female,95.6,25.0,1.9,48.81,2.9
+C0146,22.0,Male,22.8,71.0,2.9,41.77,3.3
+C0147,26.0,Female,26.5,19.0,0.7,24.43,0.3
+C0148,52.0,Male,67.1,24.0,2.3,40.0,2.9
+C0149,34.0,Male,26.5,28.0,0.0,24.63,0.8
+C0150,52.0,Male,98.6,76.0,3.4,118.27,2.9
+C0151,46.0,Male,61.5,53.0,2.3,62.7,3.6
+C0152,42.0,Female,88.4,22.0,1.6,58.44,5.4
+C0153,25.0,Male,37.2,33.0,0.4,12.91,0.8
+C0154,57.0,Female,87.4,20.0,1.4,56.82,4.8
+C0155,38.0,Male,71.1,53.0,2.8,59.81,7.8
+C0156,23.0,Female,31.4,91.0,2.8,40.37,1.7
+C0157,47.0,Male,79.6,91.0,3.0,125.56,6.0
+C0158,52.0,Female,73.7,19.0,1.9,47.49,3.5
+C0159,61.0,Male,81.2,22.0,0.6,30.17,0.8
+C0160,35.0,Female,84.6,56.0,5.1,151.78,5.1
+C0161,53.0,Male,99.3,15.0,3.3,50.89,9.6
+C0162,43.0,Female,94.2,67.0,2.5,154.68,5.6
+C0163,49.0,Female,57.5,39.0,4.3,40.86,5.2
+C0164,37.0,Female,55.5,50.0,1.8,66.98,3.1
+C0165,45.0,Female,88.1,61.0,4.3,170.31,5.3
+C0166,34.0,Male,25.8,35.0,0.0,24.57,0.7
+C0167,57.0,Female,96.0,29.0,3.0,64.48,2.3
+C0168,37.0,Female,44.0,45.0,2.8,67.25,0.4
+C0169,48.0,Female,44.9,60.0,1.5,58.08,2.1
+C0170,22.0,Female,30.4,68.0,4.9,36.11,2.6
+C0171,29.0,Male,53.6,58.0,4.2,78.9,7.1
+C0172,40.0,Male,81.6,10.0,1.8,64.3,6.9
+C0173,26.0,Female,32.2,4.0,0.8,24.47,0.0
+C0174,35.0,Male,29.6,24.0,0.9,27.26,0.6
+C0175,48.0,Male,91.3,87.0,3.7,154.49,4.2
+C0176,23.0,Male,27.3,16.0,0.9,14.25,0.0
+C0177,54.0,Male,77.5,19.0,0.9,50.76,6.4
+C0178,46.0,Male,79.5,74.0,5.5,112.17,4.1
+C0179,41.0,Female,59.4,39.0,2.5,66.29,3.9
+C0180,35.0,Male,91.6,74.0,4.1,146.72,8.5
+C0181,22.0,Female,30.8,19.0,0.6,23.76,2.0
+C0182,44.0,Female,88.9,82.0,2.0,152.89,2.6
+C0183,49.0,Male,88.7,86.0,4.2,132.24,4.3
+C0184,58.0,Female,76.5,14.0,1.2,61.95,2.1
+C0185,29.0,Male,27.9,33.0,1.0,19.72,1.1
+C0186,47.0,Male,81.8,17.0,1.3,50.46,2.1
+C0187,42.0,Male,87.5,28.0,2.4,81.92,4.2
+C0188,26.0,Female,59.9,46.0,2.3,72.54,12.0
+C0189,47.0,Female,40.8,54.0,3.2,60.89,7.8
+C0190,53.0,Female,91.3,87.0,4.4,140.8,7.3
+C0191,43.0,Male,85.1,23.0,1.0,54.47,0.0
+C0192,38.0,Female,32.5,27.0,1.5,12.37,0.0
+C0193,29.0,Male,39.6,19.0,1.6,21.85,1.2
+C0194,29.0,Female,33.0,76.0,8.2,30.11,1.9
+C0195,50.0,Female,98.8,85.0,5.6,135.25,1.4
+C0196,35.0,Female,50.5,47.0,3.6,52.49,4.0
+C0197,25.0,Female,28.8,71.0,6.3,34.23,0.0
+C0198,25.0,Female,38.8,20.0,1.2,17.61,1.5
+C0199,43.0,Female,67.3,78.0,2.7,144.3,5.9
+C0200,24.0,Male,22.1,79.0,6.8,31.9,0.8
+C0201,29.0,Male,37.9,42.0,2.8,90.37,2.7
+C0202,23.0,Male,32.7,81.0,6.5,36.09,2.3
+C0203,22.0,Female,45.7,44.0,2.6,73.3,9.3
+C0204,39.0,Female,21.1,21.0,1.3,20.48,0.7
+C0205,59.0,Male,81.9,87.0,3.6,107.93,6.7
+C0206,37.0,Male,20.9,25.0,2.0,17.21,1.9
+C0207,32.0,Male,30.2,30.0,0.4,19.54,1.8
+C0208,28.0,Female,41.5,52.0,1.2,67.07,5.5
+C0209,31.0,Female,50.0,54.0,1.4,88.72,4.2
+C0210,43.0,Male,87.2,22.0,1.6,47.76,4.9
+C0211,44.0,Male,53.5,44.0,3.6,40.12,2.4
+C0212,27.0,Male,31.0,80.0,5.4,23.94,2.4
+C0213,36.0,Male,13.3,15.0,1.5,38.26,1.5
+C0214,18.0,Female,26.4,74.0,6.5,49.77,0.9
+C0215,25.0,Male,27.9,90.0,6.3,29.23,1.2
+C0216,34.0,Male,22.8,29.0,1.4,35.86,1.6
+C0217,41.0,Male,74.2,16.0,1.6,68.87,4.0
+C0218,40.0,Male,63.6,37.0,3.1,103.54,4.6
+C0219,33.0,Female,77.3,77.0,2.8,146.04,6.8
+C0220,49.0,Male,89.9,84.0,2.0,112.41,6.0
+C0221,54.0,Female,84.4,79.0,3.8,153.53,2.6
+C0222,30.0,Male,24.7,24.0,0.9,12.62,0.9
+C0223,48.0,Female,79.2,14.0,1.9,77.19,3.6
+C0224,40.0,Male,62.9,49.0,3.5,84.61,1.8
+C0225,60.0,Male,80.2,24.0,1.7,54.11,3.7
+C0226,27.0,Female,24.3,85.0,9.8,40.11,0.9
+C0227,26.0,Female,29.1,32.0,2.3,10.73,0.5
+C0228,48.0,Male,97.3,78.0,3.9,119.84,7.7
+C0229,42.0,Female,107.5,81.0,4.3,129.87,7.9
+C0230,37.0,Male,19.5,36.0,1.0,20.72,0.0
+C0231,41.0,Male,65.5,58.0,4.0,110.62,10.7
+C0232,48.0,Male,84.7,83.0,3.2,174.07,9.0
+C0233,35.0,Female,88.8,23.0,1.0,66.03,4.2
+C0234,42.0,Female,59.0,45.0,4.1,84.6,3.1
+C0235,28.0,Male,22.3,75.0,8.6,35.05,2.7
+C0236,56.0,Male,73.4,13.0,1.9,48.78,3.1
+C0237,22.0,Male,27.5,65.0,6.0,37.22,0.8
+C0238,56.0,Female,95.0,25.0,2.6,71.57,6.0
+C0239,51.0,Male,85.3,32.0,1.8,65.05,1.9
+C0240,37.0,Male,101.2,68.0,3.1,124.51,5.0
+C0241,30.0,Male,30.1,79.0,5.8,35.02,1.8
+C0242,36.0,Female,85.3,24.0,1.2,60.1,3.9
+C0243,59.0,Male,88.1,6.0,2.0,60.29,6.9
+C0244,44.0,Male,91.1,72.0,1.1,102.64,8.2
+C0245,62.0,Female,87.5,25.0,3.1,34.53,3.3
+C0246,23.0,Male,27.7,80.0,7.0,33.56,2.3
+C0247,52.0,Male,85.4,47.0,1.3,51.16,0.0
+C0248,28.0,Female,34.0,37.0,1.8,26.97,0.3
+C0249,37.0,Male,28.7,14.0,1.2,33.16,2.5
+C0250,21.0,Male,28.9,71.0,8.5,28.63,3.2
+C0251,29.0,Male,48.6,52.0,3.0,67.06,1.0
+C0252,48.0,Female,76.8,91.0,4.9,131.57,8.1
+C0253,66.0,Male,80.0,23.0,2.8,74.72,8.9
+C0254,33.0,Male,53.1,54.0,0.6,77.12,3.4
+C0255,51.0,Female,83.8,22.0,2.4,39.38,4.0
+C0256,41.0,Male,58.2,47.0,2.3,75.56,7.5
+C0257,41.0,Female,26.1,22.0,0.5,15.24,1.7
+C0258,23.0,Female,32.9,75.0,5.9,46.1,2.2
+C0259,39.0,Male,28.0,11.0,0.8,24.81,1.5
+C0260,44.0,Female,79.1,80.0,3.7,124.08,5.8
+C0261,21.0,Female,34.1,70.0,4.7,44.22,1.2
+C0262,37.0,Female,78.4,93.0,5.9,130.24,7.3
+C0263,26.0,Male,27.2,73.0,4.7,39.24,0.0
+C0264,44.0,Female,82.7,65.0,3.1,157.85,10.8
+C0265,25.0,Male,34.4,71.0,4.4,41.64,1.9
+C0266,28.0,Male,33.5,89.0,7.7,26.26,1.2
+C0267,24.0,Male,19.6,78.0,5.6,37.17,3.0
+C0268,40.0,Male,49.2,48.0,1.4,74.54,5.0
+C0269,33.0,Female,34.0,77.0,7.4,32.23,3.0
+C0270,59.0,Female,84.2,22.0,1.6,56.97,4.6
+C0271,46.0,Male,84.6,85.0,3.5,147.99,3.6
+C0272,37.0,Male,47.6,63.0,3.8,84.09,2.2
+C0273,37.0,Male,23.4,25.0,0.1,19.74,2.8
+C0274,48.0,Female,51.6,49.0,1.5,78.55,2.4
+C0275,35.0,Female,25.8,30.0,1.8,21.35,1.4
+C0276,20.0,Male,28.0,79.0,6.3,37.25,0.0
+C0277,29.0,Male,27.8,61.0,6.1,39.86,2.7
+C0278,23.0,Female,27.2,68.0,4.2,52.7,2.8
+C0279,60.0,Male,74.2,10.0,0.8,32.04,5.9
+C0280,48.0,Male,98.7,99.0,3.8,129.71,7.6
+C0281,43.0,Female,50.0,51.0,3.0,59.62,8.7
+C0282,30.0,Male,18.4,19.0,1.8,24.8,0.3
+C0283,46.0,Female,74.2,73.0,4.8,97.86,5.0
+C0284,25.0,Female,32.6,73.0,3.8,35.98,1.9
+C0285,43.0,Female,81.0,22.0,0.6,66.5,4.3
+C0286,39.0,Male,62.2,53.0,3.1,54.27,3.4
+C0287,52.0,Male,41.5,38.0,3.3,56.26,7.7
+C0288,57.0,Male,61.0,53.0,3.4,66.24,1.6
+C0289,50.0,Male,103.4,26.0,1.5,49.95,2.8
+C0290,45.0,Female,61.7,59.0,1.9,54.03,5.2
+C0291,30.0,Female,22.4,25.0,1.5,23.06,0.0
+C0292,53.0,Female,92.7,83.0,4.7,145.88,6.5
+C0293,41.0,Male,83.5,30.0,0.6,55.52,6.1
+C0294,51.0,Male,97.9,16.0,1.4,60.62,2.5
+C0295,48.0,Male,88.9,22.0,1.0,64.25,5.0
+C0296,33.0,Female,19.0,31.0,1.8,18.84,0.6
+C0297,39.0,Female,56.7,40.0,4.1,81.15,6.6
+C0298,50.0,Female,86.7,78.0,4.4,104.41,4.6
+C0299,38.0,Female,39.8,20.0,2.5,24.19,0.9
+C0300,21.0,Female,24.0,86.0,8.0,29.1,1.8`;
+const ID = 'customer_id';
+
+// ============================ CORE (pure logic) ============================
+function parseCSV(text){
+  const rows=[];let row=[],cur='',inQ=false;
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(inQ){ if(c==='"'){ if(text[i+1]==='"'){cur+='"';i++;} else inQ=false; } else cur+=c; }
+    else if(c==='"') inQ=true;
+    else if(c===','){ row.push(cur); cur=''; }
+    else if(c==='\n'||c==='\r'){ if(c==='\r'&&text[i+1]==='\n')i++; row.push(cur); cur=''; if(row.length>1||row[0]!=='')rows.push(row); row=[]; }
+    else cur+=c;
+  }
+  if(cur!==''||row.length){ row.push(cur); if(row.length>1||row[0]!=='')rows.push(row); }
+  return rows;
+}
+function toTable(text){
+  const r=parseCSV(text.trim());
+  if(r.length<2) throw new Error('The CSV needs a header row and at least one data row.');
+  const cols=r[0].map(s=>s.trim());
+  const rows=r.slice(1).map(a=>{const o={};cols.forEach((c,i)=>o[c]=(a[i]??'').trim());return o;});
+  return {cols,rows};
+}
+function toCSV(cols,rows){
+  const q=v=>{v=String(v??'');return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
+  return [cols.map(q).join(',')].concat(rows.map(r=>cols.map(c=>q(r[c])).join(','))).join('\n');
+}
+const numVal=v=>(v===''||v==null)?NaN:Number(v);
+function isNumCol(rows,c){
+  let ne=0,ok=0; for(const r of rows){ if(r[c]!==''&&r[c]!=null){ne++; if(Number.isFinite(Number(r[c])))ok++;} }
+  return ne>0 && ok>=0.9*ne;
+}
+const numericCols=t=>t.cols.filter(c=>c!==ID&&isNumCol(t.rows,c));
+function nextId(rows){
+  let m=0; for(const r of rows){const x=/(\d+)$/.exec(String(r[ID]||'')); if(x)m=Math.max(m,+x[1]);}
+  return 'C'+String(m+1).padStart(4,'0');
+}
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+const sq=(a,b)=>{let s=0;for(let i=0;i<a.length;i++){const d=a[i]-b[i];s+=d*d;}return s;};
+function prepare(rows,features){
+  const out=[]; for(const r of rows){const v=features.map(f=>numVal(r[f])); if(v.every(Number.isFinite))out.push({row:r,v});} return out;
+}
+function standardizer(X,scale){
+  const d=X[0].length, mean=Array(d).fill(0), sd=Array(d).fill(1);
+  if(scale){
+    for(let j=0;j<d;j++){
+      let m=0;for(const x of X)m+=x[j];m/=X.length;
+      let v=0;for(const x of X)v+=(x[j]-m)**2;v=Math.sqrt(v/X.length);
+      mean[j]=m; sd[j]=v>0?v:1;
+    }
+  }
+  return {mean,sd,apply:x=>x.map((val,j)=>(val-mean[j])/sd[j])};
+}
+function kmeans(X,k,seed=42,nInit=10,maxIter=100){
+  const n=X.length,d=X[0].length; let best=null;
+  for(let t=0;t<nInit;t++){
+    const rnd=mulberry32(seed+t*101);
+    const centers=[X[Math.floor(rnd()*n)].slice()];
+    const dist=new Array(n).fill(Infinity);
+    while(centers.length<k){                       // k-means++ seeding
+      const c=centers[centers.length-1]; let sum=0;
+      for(let i=0;i<n;i++){const dd=sq(X[i],c); if(dd<dist[i])dist[i]=dd; sum+=dist[i];}
+      let r=rnd()*sum, idx=n-1;
+      for(let i=0;i<n;i++){r-=dist[i]; if(r<=0){idx=i;break;}}
+      centers.push(X[idx].slice());
+    }
+    const labels=new Array(n).fill(-1);
+    for(let it=0;it<maxIter;it++){
+      let changed=false;
+      for(let i=0;i<n;i++){let b=0,bd=Infinity;for(let j=0;j<k;j++){const dd=sq(X[i],centers[j]);if(dd<bd){bd=dd;b=j;}} if(labels[i]!==b){labels[i]=b;changed=true;}}
+      const sums=Array.from({length:k},()=>Array(d).fill(0)),cnt=Array(k).fill(0);
+      for(let i=0;i<n;i++){cnt[labels[i]]++;for(let j=0;j<d;j++)sums[labels[i]][j]+=X[i][j];}
+      for(let j=0;j<k;j++){ if(cnt[j]){for(let m=0;m<d;m++)centers[j][m]=sums[j][m]/cnt[j];} else centers[j]=X[Math.floor(rnd()*n)].slice(); }
+      if(!changed)break;
+    }
+    let inertia=0;for(let i=0;i<n;i++)inertia+=sq(X[i],centers[labels[i]]);
+    if(!best||inertia<best.inertia)best={labels:labels.slice(),centers:centers.map(c=>c.slice()),inertia};
+  }
+  return best;
+}
+function fitGroups(rows,features,k,scale){
+  const data=prepare(rows,features);
+  if(data.length<=k) throw new Error(`Need more valid customers (${data.length}) than groups (${k}).`);
+  const X=data.map(d=>d.v), sc=standardizer(X,scale), Xs=X.map(sc.apply);
+  const m=kmeans(Xs,k);
+  return {data,Xs,sc,labels:m.labels,centers:m.centers,k};
+}
+function predictGroup(values,fit){
+  const x=fit.sc.apply(values); let b=0,bd=Infinity;
+  fit.centers.forEach((c,j)=>{const d=sq(x,c); if(d<bd){bd=d;b=j;}});
+  return b;
+}
+function silhouette(X,labels,k){
+  const n=X.length; const cnt=Array(k).fill(0); labels.forEach(l=>cnt[l]++);
+  let total=0;
+  for(let i=0;i<n;i++){
+    const sums=Array(k).fill(0);
+    for(let j=0;j<n;j++){ if(i!==j) sums[labels[j]]+=Math.sqrt(sq(X[i],X[j])); }
+    const li=labels[i]; if(cnt[li]<=1) continue;
+    const a=sums[li]/(cnt[li]-1); let b=Infinity;
+    for(let c=0;c<k;c++){ if(c!==li&&cnt[c]>0)b=Math.min(b,sums[c]/cnt[c]); }
+    total+=(b-a)/Math.max(a,b);
+  }
+  return total/n;
+}
+function suggestK(rows,features,scale){
+  const data=prepare(rows,features); if(data.length<4) return [];
+  const X=data.map(d=>d.v), Xs=X.map(standardizer(X,scale).apply), out=[];
+  for(let k=2;k<=Math.min(10,data.length-1);k++){
+    const m=kmeans(Xs,k,42,5); out.push({k,inertia:m.inertia,silhouette:silhouette(Xs,m.labels,k)});
+  }
+  return out;
+}
+function profileGroups(fit,features){
+  const k=fit.k, d=features.length, cnt=Array(k).fill(0), sums=Array.from({length:k},()=>Array(d).fill(0));
+  fit.data.forEach((r,i)=>{const g=fit.labels[i];cnt[g]++;r.v.forEach((x,j)=>sums[g][j]+=x);});
+  return cnt.map((c,g)=>({seg:g,customers:c,share:c/fit.data.length*100,means:sums[g].map(s=>c?s/c:NaN)}));
+}
+const median=a=>{const s=[...a].sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2;};
+function nameGroups(prof,features){
+  const ii=features.indexOf('annual_income_k'), si=features.indexOf('spending_score'), use=ii>=0&&si>=0;
+  const mi=use?median(prof.map(p=>p.means[ii])):0, ms=use?median(prof.map(p=>p.means[si])):0, names={}, seen={};
+  prof.forEach(p=>{
+    let n;
+    if(use){const hi=p.means[ii]>=mi,hs=p.means[si]>=ms; n=hi&&hs?'Big spenders':hi?'Careful wealthy':hs?'Enthusiastic shoppers':'Budget / occasional';}
+    else n='Group '+(p.seg+1);
+    seen[n]=(seen[n]||0)+1; names[p.seg]=seen[n]===1?n:`${n} #${seen[n]}`;
+  });
+  return names;
+}
+function pca2(X){
+  const n=X.length,d=X[0].length, mean=Array(d).fill(0);
+  X.forEach(r=>r.forEach((v,j)=>mean[j]+=v/n));
+  const C=X.map(r=>r.map((v,j)=>v-mean[j]));
+  let M=Array.from({length:d},(_,a)=>Array.from({length:d},(_,b)=>C.reduce((s,r)=>s+r[a]*r[b],0)/Math.max(n-1,1)));
+  const vecs=[];
+  for(let c=0;c<2;c++){
+    let v=Array.from({length:d},(_,i)=>1+i*0.1), lam=0;
+    for(let it=0;it<200;it++){
+      const w=M.map(r=>r.reduce((s,x,j)=>s+x*v[j],0)), nm=Math.sqrt(w.reduce((s,x)=>s+x*x,0))||1;
+      v=w.map(x=>x/nm);
+    }
+    const Mv=M.map(r=>r.reduce((s,x,j)=>s+x*v[j],0)); lam=Mv.reduce((s,x,j)=>s+x*v[j],0);
+    M=M.map((r,a)=>r.map((x,b)=>x-lam*v[a]*v[b])); vecs.push(v);
+  }
+  return C.map(r=>[r.reduce((s,x,j)=>s+x*vecs[0][j],0), r.reduce((s,x,j)=>s+x*vecs[1][j],0)]);
+}
+// ============================ END CORE ============================
+
+if (typeof document !== 'undefined') {
+const PALETTE=['#2f6fed','#e8590c','#2f9e44','#ae3ec9','#f59f00','#0c8599','#e03131','#5f3dc4','#868e96','#c2255c'];
+const $=id=>document.getElementById(id);
+const state={cols:[],rows:[],features:[],scale:true,k:5,tab:'groups',fit:null,names:{},loaded:'sample'};
+let fmt=v=>Number.isFinite(v)?(Math.abs(v)>=100?v.toFixed(0):v.toFixed(2).replace(/\.?0+$/,'')):'';
+
+function loadTable(t){
+  state.cols=t.cols.slice(); state.rows=t.rows;
+  if(!state.cols.includes(ID)){state.cols.unshift(ID); state.rows.forEach((r,i)=>r[ID]='C'+String(i+1).padStart(4,'0'));}
+  const nc=numericCols(state);
+  const pref=['annual_income_k','spending_score'].filter(c=>nc.includes(c));
+  state.features=(pref.length===2?pref:nc.slice(0,2));
+  renderFeatures(); renderEditor(); renderAddForm(); recompute();
+}
+function showError(m){const e=$('msg');e.textContent=m;e.className='msg err';}
+function clearError(){$('msg').className='msg';}
+
+function renderFeatures(){
+  const nc=numericCols(state), box=$('features'); box.innerHTML='<label>Features to group by</label>';
+  nc.forEach(c=>{
+    const d=document.createElement('div');d.className='check';
+    d.innerHTML=`<input type="checkbox" id="f-${c}" ${state.features.includes(c)?'checked':''}><label for="f-${c}" style="margin:0">${c}</label>`;
+    d.firstChild.addEventListener('change',e=>{
+      state.features=e.target.checked?nc.filter(x=>state.features.includes(x)||x===c):state.features.filter(x=>x!==c);
+      recompute();
+    });
+    box.appendChild(d);
+  });
+}
+function recompute(){
+  clearError(); state.fit=null;
+  if(!state.features.length){showError('Pick at least one feature in the sidebar.');drawAll();return;}
+  try{
+    state.fit=fitGroups(state.rows,state.features,state.k,state.scale);
+    state.prof=profileGroups(state.fit,state.features);
+    state.names=nameGroups(state.prof,state.features);
+  }catch(e){showError(e.message);}
+  $('rowcount').textContent=state.rows.length+' customers';
+  drawAll();
+}
+function drawAll(){
+  if(state.tab==='groups')renderGroups();
+  if(state.tab==='choosek')renderK();
+}
+
+// ---------- groups tab ----------
+function setupCanvas(cv){
+  const dpr=window.devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;
+  cv.width=w*dpr;cv.height=h*dpr;const ctx=cv.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);return{ctx,w,h};
+}
+function niceTicks(min,max,n=5){
+  if(min===max){min-=1;max+=1;}
+  const step0=(max-min)/n,mag=Math.pow(10,Math.floor(Math.log10(step0))),norm=step0/mag;
+  const step=(norm<1.5?1:norm<3?2:norm<7?5:10)*mag,t=[];
+  for(let v=Math.ceil(min/step)*step;v<=max+1e-9;v+=step)t.push(+v.toFixed(10));
+  return t;
+}
+function css(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim();}
+function frame(cv,xr,yr,xl,yl){
+  const {ctx,w,h}=setupCanvas(cv),L=58,B=44,T=10,R=12,pw=w-L-R,ph=h-T-B;
+  const sx=v=>L+(v-xr[0])/(xr[1]-xr[0])*pw, sy=v=>T+ph-(v-yr[0])/(yr[1]-yr[0])*ph;
+  ctx.clearRect(0,0,w,h);ctx.font='12px system-ui,sans-serif';ctx.fillStyle=css('--muted');ctx.strokeStyle=css('--border');ctx.lineWidth=1;
+  ctx.textAlign='center';niceTicks(...xr).forEach(t=>{const x=sx(t);ctx.beginPath();ctx.moveTo(x,T);ctx.lineTo(x,T+ph);ctx.stroke();ctx.fillText(fmt(t),x,T+ph+16);});
+  ctx.textAlign='right';niceTicks(...yr).forEach(t=>{const y=sy(t);ctx.beginPath();ctx.moveTo(L,y);ctx.lineTo(L+pw,y);ctx.stroke();ctx.fillText(fmt(t),L-6,y+4);});
+  ctx.textAlign='center';ctx.fillText(xl,L+pw/2,h-6);
+  ctx.save();ctx.translate(13,T+ph/2);ctx.rotate(-Math.PI/2);ctx.fillText(yl,0,0);ctx.restore();
+  return{ctx,sx,sy};
+}
+function range(a,pad=0.06){let lo=Math.min(...a),hi=Math.max(...a);if(lo===hi){lo-=1;hi+=1;}const p=(hi-lo)*pad;return[lo-p,hi+p];}
+
+function renderGroups(){
+  const cv=$('scatter'),f=state.fit; cv._pts=[];
+  $('legend').innerHTML='';$('profile').innerHTML='';
+  if(!f){const {ctx,w,h}=setupCanvas(cv);ctx.clearRect(0,0,w,h);return;}
+  let pts;
+  const fs=state.features;
+  if(fs.length===2){pts=f.data.map(d=>[d.v[0],d.v[1]]);}
+  else if(fs.length===1){pts=f.data.map(d=>[d.v[0],0]);}
+  else pts=pca2(f.Xs);
+  const xl=fs.length===2?fs[0]:fs.length===1?fs[0]:'Component 1', yl=fs.length===2?fs[1]:fs.length===1?'':'Component 2';
+  const{ctx,sx,sy}=frame(cv,range(pts.map(p=>p[0])),range(pts.map(p=>p[1])),xl,yl);
+  pts.forEach((p,i)=>{
+    const x=sx(p[0]),y=sy(p[1]);ctx.fillStyle=PALETTE[f.labels[i]%PALETTE.length]+'cc';
+    ctx.beginPath();ctx.arc(x,y,4.5,0,7);ctx.fill();cv._pts.push({x,y,id:f.data[i].row[ID],g:state.names[f.labels[i]]});
+  });
+  state.prof.forEach(p=>{
+    const s=document.createElement('span');
+    s.innerHTML=`<i class="dot" style="background:${PALETTE[p.seg%PALETTE.length]}"></i>${state.names[p.seg]} (${p.customers})`;$('legend').appendChild(s);
+  });
+  let h='<thead><tr><th></th><th>group</th><th>customers</th><th>share_%</th>'+fs.map(c=>`<th>${c}</th>`).join('')+'</tr></thead><tbody>';
+  state.prof.forEach(p=>{h+=`<tr><td><i class="dot" style="background:${PALETTE[p.seg%PALETTE.length]}"></i></td><td>${state.names[p.seg]}</td><td>${p.customers}</td><td>${p.share.toFixed(1)}</td>`+p.means.map(m=>`<td>${fmt(m)}</td>`).join('')+'</tr>';});
+  $('profile').innerHTML=h+'</tbody>';
+}
+$('scatter').addEventListener('mousemove',e=>{
+  const cv=e.currentTarget,r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,tip=$('tip');
+  let best=null,bd=100;(cv._pts||[]).forEach(p=>{const d=(p.x-mx)**2+(p.y-my)**2;if(d<bd){bd=d;best=p;}});
+  if(best){tip.textContent=`${best.id} · ${best.g}`;tip.style.left=best.x+'px';tip.style.top=best.y+'px';tip.classList.remove('hidden');}else tip.classList.add('hidden');
+});
+$('scatter').addEventListener('mouseleave',()=>$('tip').classList.add('hidden'));
+
+// ---------- choose k tab ----------
+function lineChart(cv,pts,key,hl){
+  const xs=pts.map(p=>p.k),ys=pts.map(p=>p[key]);
+  const {ctx,sx,sy}=frame(cv,[Math.min(...xs)-0.3,Math.max(...xs)+0.3],range(ys,0.12),'k',key);
+  ctx.strokeStyle=css('--accent');ctx.lineWidth=2;ctx.beginPath();
+  pts.forEach((p,i)=>{const x=sx(p.k),y=sy(p[key]);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.stroke();
+  pts.forEach(p=>{ctx.fillStyle=p.k===hl?'#e8590c':css('--accent');ctx.beginPath();ctx.arc(sx(p.k),sy(p[key]),p.k===hl?6:3.5,0,7);ctx.fill();});
+}
+function renderK(){
+  const res=suggestK(state.rows,state.features,state.scale);
+  if(!res.length){$('bestk').textContent='Not enough valid data to evaluate k.';return;}
+  const best=res.reduce((a,b)=>b.silhouette>a.silhouette?b:a);
+  $('bestk').innerHTML=`Best silhouette score at <b>k = ${best.k}</b> (${best.silhouette.toFixed(2)}). Current k = ${state.k}.`;
+  lineChart($('elbow'),res,'inertia',null);lineChart($('sil'),res,'silhouette',best.k);
+}
+
+// ---------- edit tab ----------
+function renderEditor(){
+  const t=$('editor');
+  let h='<thead><tr><th></th>'+state.cols.map(c=>`<th>${c}</th>`).join('')+'</tr></thead><tbody>';
+  state.rows.forEach((r,i)=>{h+=`<tr><td><button class="sm" data-del="${i}" title="Delete row">✕</button></td>`+state.cols.map(c=>`<td><input data-r="${i}" data-c="${c}" value="${String(r[c]).replace(/"/g,'&quot;')}"></td>`).join('')+'</tr>';});
+  t.innerHTML=h+'</tbody>';
+  $('rowcount').textContent=state.rows.length+' customers';
+}
+$('editor').addEventListener('change',e=>{
+  const i=e.target.dataset.r;if(i===undefined)return;
+  state.rows[+i][e.target.dataset.c]=e.target.value.trim();
+  const nc=numericCols(state);state.features=state.features.filter(f=>nc.includes(f));renderFeatures();recompute();
+});
+$('editor').addEventListener('click',e=>{
+  const i=e.target.dataset.del;if(i===undefined)return;
+  state.rows.splice(+i,1);renderEditor();recompute();
+});
+$('add-row').addEventListener('click',()=>{
+  const r={};state.cols.forEach(c=>r[c]='');r[ID]=nextId(state.rows);state.rows.push(r);renderEditor();recompute();
+  const w=document.querySelector('#tab-edit .tablewrap');w.scrollTop=w.scrollHeight;
+});
+
+// ---------- add customer tab ----------
+function renderAddForm(){
+  const nc=numericCols(state),box=$('addform');box.innerHTML='';$('addresult').innerHTML='';
+  state.cols.filter(c=>c!==ID).forEach(c=>{
+    const wrap=document.createElement('div');let inp;
+    if(nc.includes(c)){
+      const vals=state.rows.map(r=>numVal(r[c])).filter(Number.isFinite);
+      inp=`<input type="number" step="any" id="add-${c}" value="${vals.length?+median(vals).toFixed(2):0}">`;
+    }else{
+      const u=[...new Set(state.rows.map(r=>r[c]).filter(v=>v!==''))].sort();
+      inp=u.length&&u.length<=15?`<select id="add-${c}">${u.map(v=>`<option>${v}</option>`).join('')}</select>`:`<input type="text" id="add-${c}">`;
+    }
+    wrap.innerHTML=`<label for="add-${c}">${c}</label>${inp}`;box.appendChild(wrap);
+  });
+}
+function readNew(){const r={};state.cols.filter(c=>c!==ID).forEach(c=>r[c]=$('add-'+c).value.trim());return r;}
+function previewGroup(){
+  if(!state.fit){$('addresult').innerHTML='<div class="result">Fix the grouping settings first.</div>';return null;}
+  const r=readNew(),vals=state.features.map(f=>numVal(r[f]));
+  if(!vals.every(Number.isFinite)){$('addresult').innerHTML='<div class="result">Enter valid numbers for the grouping features.</div>';return null;}
+  const g=predictGroup(vals,state.fit);
+  $('addresult').innerHTML=`<div class="result">This customer belongs to: <b>${state.names[g]}</b></div>`;return r;
+}
+$('preview').addEventListener('click',previewGroup);
+$('save').addEventListener('click',()=>{
+  const r=previewGroup();if(!r)return;
+  r[ID]=nextId(state.rows);state.rows.push(r);renderEditor();recompute();
+  $('addresult').innerHTML+=`<div class="result" style="border-color:var(--ok)">Saved as <b>${r[ID]}</b>. Total customers: ${state.rows.length}</div>`;
+});
+
+// ---------- downloads, upload, controls ----------
+function download(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));a.download=name;a.click();URL.revokeObjectURL(a.href);}
+$('dl-data').addEventListener('click',()=>download('shop_customers_updated.csv',toCSV(state.cols,state.rows)));
+$('dl-grouped').addEventListener('click',()=>{
+  if(!state.fit)return;
+  const rows=state.fit.data.map((d,i)=>({...d.row,group:state.names[state.fit.labels[i]]}));
+  download('customers_grouped.csv',toCSV(state.cols.concat('group'),rows));
+});
+$('file').addEventListener('change',e=>{
+  const f=e.target.files[0];if(!f)return;
+  const rd=new FileReader();rd.onload=()=>{try{loadTable(toTable(rd.result));}catch(err){showError(err.message);}};rd.readAsText(f);
+});
+$('reset').addEventListener('click',()=>{$('file').value='';loadTable(toTable(DEFAULT_CSV));});
+$('scale').addEventListener('change',e=>{state.scale=e.target.checked;recompute();});
+$('k').addEventListener('input',e=>{state.k=+e.target.value;$('kval').textContent=state.k;recompute();});
+$('tabs').addEventListener('click',e=>{
+  const t=e.target.dataset.tab;if(!t)return;state.tab=t;
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));
+  ['groups','edit','add','choosek'].forEach(n=>$('tab-'+n).classList.toggle('hidden',n!==t));
+  drawAll();
+});
+window.addEventListener('resize',drawAll);
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',drawAll);
+
+loadTable(toTable(DEFAULT_CSV));
+}
+</script>
+</body>
+</html>
